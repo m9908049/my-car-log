@@ -257,19 +257,23 @@ const enNames=c=>{const m=c.model||'',v=ENM[m];if(v?.includes('|')||/^(Renault|G
 const COLW={white:/white|pearl/i,silver:/silver/i,gray:/gr[ae]y/i,black:/black/i,blue:/blue/i,red:/\bred\b/i,green:/green/i,beige:/beige/i};
 const picYear=c=>{const d=parse(c.released||today());return d.getFullYear()-(c.released&&d.getMonth()<6?1:0)};
 const okPic=x=>!!x&&/^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(x.u)&&/^https:\/\/commons\.wikimedia\.org\//.test(x.p);
-function rankPic(t,c,y){if(/interior|engine|dashboard|cockpit|\brear\b|back|wheel|badge|logo|seat|trunk|boot|taxi|police|art car|crash|wreck|nascar|racing|\brace\b|trd|cutaway|concept|gauge|\bkeys?\b|tail ?light|headlight/i.test(t))return -1;
+// 밖에서 찍은 외관 사진만: 제목·설명·분류 어디든 실내, 전시장, 부품 사진이라는 표시가 있으면 제외. '흰색 세단' 같은 분류가 있으면 외관으로 확인된 것
+const INDOOR=/interior|indoor|inside|innenraum|cabin|engine (room|bay|compartment)|engines\b|dashboard|cockpit|instrument|infotainment|steering|\bseats?\b|\bwheels? of\b|auto ?show|motor ?show|autosalon|auto salon|salon de|car show|auto expo|motor expo|exhibition|\bexpo\b|museum|showroom|dealership|\b(IAA|NAIAS|CIAS|AMI|BIMOS)\b|mondial|world premiere|unveil|concept|rear[ -](view|left|right|side|end)|실내|내부|전시|모터쇼|엔진룸/i;
+const BODYCAT=/^(white|silver|gr[ae]y|black|blue|red|green|beige|brown|orange|yellow|gold|purple|[12]\d{3}s \w+) .*(sedans|hatchbacks|minivans|vans|suvs|crossovers|station wagons|estate cars|coup[eé]s|pickup trucks|trucks|convertibles|liftbacks|automobiles|vehicles)/i;
+function rankPic(t,c,y,desc='',cats=[]){const body=cats.filter(x=>BODYCAT.test(x)).join(' ');if(INDOOR.test([t,desc.slice(0,400),...cats].join(' | ')))return -1;
+  if(/interior|engine|dashboard|cockpit|\brear\b|back|wheel|badge|logo|seat|trunk|boot|taxi|police|art car|crash|wreck|nascar|racing|\brace\b|trd|cutaway|concept|gauge|\bkeys?\b|tail ?light|headlight/i.test(t))return -1;
   const m=t.match(/^(\d{4})(?:\s*[–-]\s*(\d{4}))?\b/)||t.replace(/\([^)]*\d{4}-\d{2}[^)]*\)|\d{2}-\d{2}-\d{4}|\d{4}-\d{2}-\d{2}/g,'').match(/\b(20\d{2})()\b/);let s=50;
   if(m){const a=+m[1],b=+(m[2]||a),d=y<a?a-y:y>b?y-b:0;s=100-(y<a?18:12)*d}
-  if(/front/i.test(t))s+=8;if((COLW[c.color]||COLW.white).test(t))s+=9;if(c.fuel==='H'&&/hybrid/i.test(t))s+=3;if(c.fuel!=='H'&&/hybrid/i.test(t))s-=6;if(/ (WAS|SDQ|IAA|Auto ?Show|Motor ?Show)/i.test(t))s-=9;return s}
+  if(/front/i.test(t))s+=8;const want=COLW[c.color]||COLW.white;if(body)s+=15+(want.test(body)?12:-4);else if(want.test(t))s+=9;if(/\) ?0?2\.jpe?g$/i.test(t)&&/\d{4}-\d{2}-\d{2}/.test(t))s-=25;if(c.fuel==='H'&&/hybrid/i.test(t))s+=3;if(c.fuel!=='H'&&/hybrid/i.test(t))s-=6;if(/ (WAS|SDQ) /.test(t))return -1;return s}
 let picked;
-async function wiki(q,again=true){const u='https://commons.wikimedia.org/w/api.php?'+new URLSearchParams({action:'query',format:'json',formatversion:2,origin:'*',generator:'search',gsrnamespace:6,gsrlimit:50,gsrsearch:q,prop:'imageinfo',iiprop:'url|size|mime|extmetadata',iiurlwidth:960,iiextmetadatafilter:'LicenseShortName|Artist'});
+async function wiki(q,again=true){const u='https://commons.wikimedia.org/w/api.php?'+new URLSearchParams({action:'query',format:'json',formatversion:2,origin:'*',generator:'search',gsrnamespace:6,gsrlimit:50,gsrsearch:q,prop:'imageinfo|categories',cllimit:500,clshow:'!hidden',iiprop:'url|size|mime|extmetadata',iiurlwidth:960,iiextmetadatafilter:'LicenseShortName|Artist|ImageDescription'});
   const r=await(await fetch(u,{signal:AbortSignal.timeout(12000)})).json();if(r.error){if(!again)throw Error(r.error.code);await new Promise(o=>setTimeout(o,1500));return wiki(q,false)}return r.query?.pages||[]}
-const plain=h=>(new DOMParser().parseFromString(h||'','text/html').body.textContent||'').replace(/\s+/g,' ').trim().slice(0,60);
-async function findPics(c){const y=picYear(c),key='pic2:'+[c.maker,c.model,y,c.fuel,c.color||'white'].join('|');try{const v=JSON.parse(localStorage.getItem(key));if(v?.length)return v}catch{}
+const plain=(h,max=60)=>(new DOMParser().parseFromString(h||'','text/html').body.textContent||'').replace(/\s+/g,' ').trim().slice(0,max);
+async function findPics(c){const y=picYear(c),key='pic3:'+[c.maker,c.model,y,c.fuel,c.color||'white'].join('|');try{const v=JSON.parse(localStorage.getItem(key));if(v?.length)return v}catch{}
   const got=new Map;let bad=null;for(const nm of enNames(c)){for(const q of[`intitle:"${nm}" intitle:${y}`,`intitle:"${nm}"`]){
       for(const f of await wiki(q).catch(e=>{bad=e;return[]})){const i=f.imageinfo?.[0],t=f.title.replace(/^File:/,'');if(!i?.thumburl||i.mime!=='image/jpeg'||i.width<i.height*1.25||i.width<960)continue;
-        const s=rankPic(t,c,y),x={u:i.thumburl.split('?')[0],p:i.descriptionurl,by:plain(i.extmetadata?.Artist?.value)||'작가 미상',lic:plain(i.extmetadata?.LicenseShortName?.value)};if(s>0&&okPic(x)&&!got.has(t))got.set(t,{s,x})}
-      if([...got.values()].filter(v=>v.s>90).length>=8)break}
+        const s=rankPic(t,c,y,plain(i.extmetadata?.ImageDescription?.value,400),(f.categories||[]).map(k=>k.title.replace(/^Category:/,''))),x={u:i.thumburl.split('?')[0],p:i.descriptionurl,by:plain(i.extmetadata?.Artist?.value)||'작가 미상',lic:plain(i.extmetadata?.LicenseShortName?.value)};if(s>0&&okPic(x)&&!got.has(t))got.set(t,{s,x})}
+      if([...got.values()].filter(v=>v.s>100).length>=8)break}
     if(got.size>=8)break}
   const l=[...got.values()].sort((a,b)=>b.s-a.s).slice(0,12).map(v=>v.x);if(bad&&!l.length)throw bad;if(l.length&&!bad)try{localStorage.setItem(key,JSON.stringify(l))}catch{}return l}
 const loadImg=(u,alt)=>new Promise((ok,no)=>{const g=new Image;g.className='ph-car';g.alt=alt;g.onload=()=>ok(g);g.onerror=no;g.src=u});
@@ -507,7 +511,7 @@ function preview(){const c=formCar();$('c-pic').innerHTML=carSvg(c);const a=CAT.
 function clearPicks(){picked=undefined;$('picks').innerHTML='';$('picks-msg').textContent=''}
 $('b-picks').onclick=async()=>{const c={...formCar(),released:$('c-rel').value},m=$('picks-msg'),box=$('picks');box.innerHTML='';m.textContent='사진을 찾고 있어요…';let l;
   try{l=await findPics(c)}catch{m.textContent='사진을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';return}
-  m.textContent=l.length?'고른 뒤 아래 “저장”을 눌러 주세요. 같은 차종의 참고 사진이라 색이나 연식이 다를 수 있어요.':'이 차종 사진을 찾지 못했어요. “내 차 사진”에 직접 찍은 사진을 넣어 주세요.';
+  m.textContent=l.length?'고른 뒤 아래 “저장”을 눌러 주세요. 실내·전시장 사진은 빼고 외관 사진으로 찾았어요. 같은 차종의 참고 사진이라 색이나 연식이 다를 수 있어요.':'이 차종 사진을 찾지 못했어요. “내 차 사진”에 직접 찍은 사진을 넣어 주세요.';
   const add=(v,html,label)=>{const b=document.createElement('button');b.type='button';b.innerHTML=html;b.setAttribute('aria-label',label);b.setAttribute('aria-pressed','false');b.onclick=()=>{picked=v;box.querySelectorAll('button').forEach(o=>o.setAttribute('aria-pressed',o===b));$('c-photo').value='';const pv=$('c-pic');if(v)loadImg(v.u,c.model+' 참고 사진').then(g=>{if(picked===v)pv.replaceChildren(g)}).catch(()=>{});else pv.innerHTML=carSvg(c)};box.append(b)};
   l.forEach((x,i)=>add(x,`<img loading="lazy" alt="" src="${esc(x.u.replace('/960px-','/330px-'))}">`,c.model+' 사진 '+(i+1)));add(false,carSvg(c,'mini'),'사진 대신 그림')};
 function openCar(id){clearPicks();const c=A.cars.find(x=>x.id===id);edit=c?id:null;$('f-car').reset();$('t5').textContent=c?'차 정보 수정':'내 차 등록';$('c-del').hidden=!c;$('c-del').textContent='이 차와 기록 모두 삭제';$('c-km-l').hidden=!!c;
