@@ -4,7 +4,7 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', (e) => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch { /* 빈 알람 */ }
   if (d.badge && self.navigator.setAppBadge) self.navigator.setAppBadge(d.badge).catch(() => {});
-  e.waitUntil(self.registration.showNotification(d.title || '내 차 정비일지', { body: d.body || '', icon: 'icon-192.png', badge: 'badge.png', tag: d.tag || 'car', renotify: true, data: { url: d.url || './#alarm' } }));
+  e.waitUntil(self.registration.showNotification(d.title || '내 차 정비일지', { body: d.body || '', icon: 'icon-192.png?v=2', badge: 'badge.png?v=2', tag: d.tag || 'car', renotify: true, data: { url: d.url || './#alarm' } }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();

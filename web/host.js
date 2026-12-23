@@ -7,7 +7,7 @@
 
   // ---------- 로그인 화면 ----------
   const box = document.createElement('div'); box.id = 'login'; box.hidden = true;
-  box.innerHTML = `<form><img src="icon-192.png" alt="" width="84" height="84"><h1>내 차 정비일지</h1><p id="lg-d"></p>
+  box.innerHTML = `<form><img src="icon-192.png?v=2" alt="" width="84" height="84"><h1>내 차 정비일지</h1><p id="lg-d"></p>
 <label class="f">이메일<input id="lg-mail" type="email" autocomplete="username" required></label>
 <label class="f">비밀번호<input id="lg-pw" type="password" minlength="8" required></label>
 <label class="f" id="lg-code-l">초대코드<input id="lg-code" autocomplete="off" autocapitalize="characters"></label>
