@@ -1,0 +1,9 @@
+project_id = "my-car-log"
+
+# 세 기능 모두 함수 안에서 직접 확인함(초대코드, 예약 열쇠, 로그인)
+[functions.signup]
+verify_jwt = false
+[functions.notify]
+verify_jwt = false
+[functions.scan]
+verify_jwt = false
