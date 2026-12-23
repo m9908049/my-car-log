@@ -102,7 +102,7 @@ dialog form{display:grid;gap:14px;padding:20px 18px}
 .alarm{border:2px solid var(--red);border-radius:16px;padding:16px;scroll-margin-top:12px}.alarm>button,#b-plan{background:var(--ink);color:var(--bg)}
 .tip{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--panel);border-radius:12px;padding:12px 14px}.tip button{background:var(--slate);color:var(--bg)}
 .planb{background:var(--slate);color:var(--bg)}.plan .st,.plan .ring{color:var(--slate)}.plan .ring .a{stroke-dasharray:6 5!important}.tile.plan{border-style:dashed;border-color:var(--slate)}
-.mini{width:72px;flex:none}.rowb.pk{grid-template-columns:72px minmax(0,1fr) auto}.ph-car{width:100%;max-height:220px;object-fit:cover;border-radius:12px;display:block}
+.mini{width:72px;flex:none}.rowb.pk{grid-template-columns:72px minmax(0,1fr) auto}.credit{display:block;font-size:12px;color:inherit;opacity:.75;margin-top:4px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}.picks button{padding:3px;min-height:72px;border-width:2px;border-radius:10px;overflow:hidden}.picks button[aria-pressed=true]{border-color:#d5110a}.picks img{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:6px;display:block}.ph-car{width:100%;max-height:220px;object-fit:cover;border-radius:12px;display:block}
 #toast{position:fixed;left:50%;translate:-50%;bottom:88px;background:var(--ink);color:var(--bg);padding:6px 8px 6px 18px;border-radius:12px;display:flex;align-items:center;gap:8px;min-height:48px;width:max-content;max-width:calc(100% - 32px);z-index:9}
 #toast button{background:none;text-decoration:underline}
 header{padding-top:max(10px,env(safe-area-inset-top,0px))}
@@ -202,6 +202,7 @@ header{padding-top:max(10px,env(safe-area-inset-top,0px))}
 <div class="two"><label class="f">연료<select id="c-fuel"></select></label><label class="f">차량번호<input id="c-plate" placeholder="12가3456" autocomplete="off"></label></div>
 <div class="two"><label class="f">출고일(모르면 대략)<input type="date" id="c-rel"></label><label class="f" id="c-km-l">현재 주행거리(km)<input type="number" id="c-km" inputmode="numeric" min="0"></label></div>
 <div class="two"><label class="f">차 색깔<select id="c-color"></select></label><label class="f" id="c-photo-l" hidden>내 차 사진(선택)<input type="file" id="c-photo" accept="image/*"></label></div><div id="c-pic" class="dash" style="padding:12px"></div>
+<div><button type="button" id="b-picks">홈에 나올 차 사진 고르기</button><p class="s" id="picks-msg" role="status"></p><div class="picks" id="picks"></div></div>
 <div class="box" id="c-prev"></div>
 <p class="msg" role="alert"></p><div class="acts"><button type="button" data-x>취소</button><button class="pri">저장</button></div>
 <button type="button" class="dng" id="c-del">이 차와 기록 모두 삭제</button></form></dialog>
@@ -250,9 +251,38 @@ box:['M12 36V11c1-7 4-9 10-9h46c9 0 13 5 19 15l14 3c6 1 8 5 8 12v6H12z','M19 8h2
 const COLORS={white:['흰색','#ffffff'],silver:['은색','#b9c3c9'],gray:['회색','#75818a'],black:['검은색','#22282c'],blue:['파란색','#3a6fbd'],red:['빨간색','#c9252b'],green:['초록색','#4c7a5c'],beige:['베이지','#d3c3a2']};
 const carSvg=(c,k='cv')=>{const b=Object.keys(BODY).find(t=>BODY[t].split(' ').includes(c.model))||'sedan',[body,win,x1,x2,xl,xr]=SHAPE[b],col=(COLORS[c.color]||COLORS.white)[1];
   return`<svg class="${k}" viewBox="0 0 120 50" role="img" aria-label="${esc(c.model||'자동차')} 그림"><path fill="${col}" stroke="#93a6b0" d="${body}"/><path fill="#4d6f82" d="${win}"/><path fill="#d5110a" d="M${xl+.5} 28h4v4h-4z"/><path fill="#ffd98a" d="M${xr-7} 27h6v4h-5z"/><g fill="#0a1216" stroke="#b9c8d0" stroke-width="2.5"><circle cx="${x1}" cy="38" r="8"/><circle cx="${x2}" cy="38" r="8"/></g></svg>`};
+// 실제 차 사진: 위키미디어 공용에서 차종·연식으로 찾음. 순서는 내가 올린 사진 > 고른 사진 > 자동으로 찾은 사진 > 그림
+const EN={현대:'Hyundai',기아:'Kia',제네시스:'Genesis',KG모빌리티:'SsangYong',르노코리아:'Renault Samsung',쉐보레:'Chevrolet',토요타:'Toyota',렉서스:'Lexus',혼다:'Honda',BMW:'BMW',벤츠:'Mercedes-Benz',아우디:'Audi',폭스바겐:'Volkswagen',볼보:'Volvo',테슬라:'Tesla',미니:'Mini'},
+ENM={아반떼:'Hyundai Avante|Hyundai Elantra',쏘나타:'Sonata',그랜저:'Hyundai Grandeur|Hyundai Azera',엑센트:'Accent',베뉴:'Venue',코나:'Kona',투싼:'Tucson',싼타페:'Santa Fe',팰리세이드:'Palisade',캐스퍼:'Hyundai Casper|Hyundai Inster',스타리아:'Staria',아이오닉5:'Ioniq 5',아이오닉6:'Ioniq 6',아이오닉9:'Ioniq 9',포터:'Hyundai Porter|Hyundai H-100',
+모닝:'Kia Morning|Kia Picanto',레이:'Ray',K3:'Kia K3|Kia Forte|Kia Cerato',K5:'Kia K5|Kia Optima',K7:'Kia K7|Kia Cadenza',K8:'K8',K9:'Kia K9|Kia K900',셀토스:'Seltos',니로:'Niro',스포티지:'Sportage',쏘렌토:'Sorento',카니발:'Carnival',모하비:'Kia Mohave|Kia Borrego',타스만:'Tasman',봉고:'Kia Bongo|Kia K2700',
+티볼리:'Tivoli',코란도:'Korando',토레스:'SsangYong Torres|KGM Torres',토레스EVX:'Torres EVX',렉스턴:'Rexton',액티언:'KGM Actyon|SsangYong Actyon',QM3:'Renault Samsung QM3|Renault Captur',QM5:'Renault Samsung QM5|Renault Koleos',QM6:'Renault Samsung QM6|Renault Koleos',XM3:'Renault Samsung XM3|Renault Arkana',아르카나:'Renault Arkana',그랑콜레오스:'Renault Grand Koleos|Grand Koleos',
+스파크:'Spark',말리부:'Malibu',크루즈:'Cruze',트랙스:'Trax',트레일블레이저:'Trailblazer',이쿼녹스:'Equinox',트래버스:'Traverse',콜로라도:'Colorado',볼트EV:'Bolt EV',캠리:'Camry',프리우스:'Prius',라브4:'RAV4',아발론:'Avalon',크라운:'Crown',하이랜더:'Highlander',시에나:'Sienna',알파드:'Alphard',어코드:'Accord',시빅:'Civic',파일럿:'Pilot',오딧세이:'Odyssey',
+골프:'Golf',제타:'Jetta',파사트:'Passat',아테온:'Arteon',티구안:'Tiguan',투아렉:'Touareg',모델3:'Model 3',모델Y:'Model Y',모델S:'Model S',모델X:'Model X',쿠퍼:'Mini Cooper|Mini Hatch',클럽맨:'Clubman',컨트리맨:'Countryman'};
+const enNames=c=>{const m=c.model||'',v=ENM[m];if(v?.includes('|')||/^(Renault|Grand) /.test(v||''))return v.split('|');const mk=EN[c.maker],e=v||(/[가-힣]/.test(m)?m.replace(/^(\d)시리즈$/,'$1 Series').replace(/^(.)클래스$/,'$1-Class').replace('Q4e-트론','Q4 e-tron'):m);return mk&&e&&!/[가-힣]/.test(e)?[mk+' '+e]:[]};
+const COLW={white:/white|pearl/i,silver:/silver/i,gray:/gr[ae]y/i,black:/black/i,blue:/blue/i,red:/\bred\b/i,green:/green/i,beige:/beige/i};
+const picYear=c=>{const d=parse(c.released||today());return d.getFullYear()-(c.released&&d.getMonth()<6?1:0)};
+const okPic=x=>!!x&&/^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(x.u)&&/^https:\/\/commons\.wikimedia\.org\//.test(x.p);
+function rankPic(t,c,y){if(/interior|engine|dashboard|cockpit|\brear\b|back|wheel|badge|logo|seat|trunk|boot|taxi|police|art car|crash|wreck|nascar|racing|\brace\b|trd|cutaway|concept|gauge|\bkeys?\b|tail ?light|headlight/i.test(t))return -1;
+  const m=t.match(/^(\d{4})(?:\s*[–-]\s*(\d{4}))?\b/)||t.replace(/\([^)]*\d{4}-\d{2}[^)]*\)|\d{2}-\d{2}-\d{4}|\d{4}-\d{2}-\d{2}/g,'').match(/\b(20\d{2})()\b/);let s=50;
+  if(m){const a=+m[1],b=+(m[2]||a),d=y<a?a-y:y>b?y-b:0;s=100-(y<a?18:12)*d}
+  if(/front/i.test(t))s+=8;if((COLW[c.color]||COLW.white).test(t))s+=9;if(c.fuel==='H'&&/hybrid/i.test(t))s+=3;if(c.fuel!=='H'&&/hybrid/i.test(t))s-=6;if(/ (WAS|SDQ|IAA|Auto ?Show|Motor ?Show)/i.test(t))s-=9;return s}
+let picked;
+async function wiki(q,again=true){const u='https://commons.wikimedia.org/w/api.php?'+new URLSearchParams({action:'query',format:'json',formatversion:2,origin:'*',generator:'search',gsrnamespace:6,gsrlimit:50,gsrsearch:q,prop:'imageinfo',iiprop:'url|size|mime|extmetadata',iiurlwidth:960,iiextmetadatafilter:'LicenseShortName|Artist'});
+  const r=await(await fetch(u,{signal:AbortSignal.timeout(12000)})).json();if(r.error){if(!again)throw Error(r.error.code);await new Promise(o=>setTimeout(o,1500));return wiki(q,false)}return r.query?.pages||[]}
+const plain=h=>(new DOMParser().parseFromString(h||'','text/html').body.textContent||'').replace(/\s+/g,' ').trim().slice(0,60);
+async function findPics(c){const y=picYear(c),key='pic2:'+[c.maker,c.model,y,c.fuel,c.color||'white'].join('|');try{const v=JSON.parse(localStorage.getItem(key));if(v?.length)return v}catch{}
+  const got=new Map;let bad=null;for(const nm of enNames(c)){for(const q of[`intitle:"${nm}" intitle:${y}`,`intitle:"${nm}"`]){
+      for(const f of await wiki(q).catch(e=>{bad=e;return[]})){const i=f.imageinfo?.[0],t=f.title.replace(/^File:/,'');if(!i?.thumburl||i.mime!=='image/jpeg'||i.width<i.height*1.25||i.width<960)continue;
+        const s=rankPic(t,c,y),x={u:i.thumburl.split('?')[0],p:i.descriptionurl,by:plain(i.extmetadata?.Artist?.value)||'작가 미상',lic:plain(i.extmetadata?.LicenseShortName?.value)};if(s>0&&okPic(x)&&!got.has(t))got.set(t,{s,x})}
+      if([...got.values()].filter(v=>v.s>90).length>=8)break}
+    if(got.size>=8)break}
+  const l=[...got.values()].sort((a,b)=>b.s-a.s).slice(0,12).map(v=>v.x);if(bad&&!l.length)throw bad;if(l.length&&!bad)try{localStorage.setItem(key,JSON.stringify(l))}catch{}return l}
+const loadImg=(u,alt)=>new Promise((ok,no)=>{const g=new Image;g.className='ph-car';g.alt=alt;g.onload=()=>ok(g);g.onerror=no;g.src=u});
 let picKey='';
-async function drawCar(me){const key=me.id+me.model+me.color+(me.photo||'')+!!photo;if(key===picKey)return;picKey=key;$('car-pic').innerHTML=carSvg(me);
-  if(me.photo&&photo){const u=await photo.url(me.photo).catch(()=>'');if(u&&picKey===key){const g=new Image;g.className='ph-car';g.alt='내 차 사진';g.onload=()=>{if(picKey===key)$('car-pic').replaceChildren(g)};g.src=u}}}
+async function drawCar(me){const key=JSON.stringify([me.id,me.maker,me.model,me.color,me.fuel,me.released,me.photo,me.pic,!!photo]);if(key===picKey)return;picKey=key;const box=$('car-pic'),put=(...n)=>{if(picKey===key)box.replaceChildren(...n)};box.innerHTML=carSvg(me);
+  if(me.photo){if(photo)try{put(await loadImg(await photo.url(me.photo),'내 차 사진'));return}catch{}else return}
+  if(me.pic===false)return;
+  try{const x=okPic(me.pic)?me.pic:(await findPics(me))[0];if(!okPic(x))return;const g=await loadImg(x.u,me.model+' 참고 사진'),a=document.createElement('a');a.className='credit';a.href=x.p;a.target='_blank';a.rel='noopener';a.textContent=`참고 사진 · ${x.by} · ${x.lic}`;put(g,a)}catch{}}
 const FUEL={G:'가솔린',D:'디젤',L:'LPG',H:'하이브리드',E:'전기'};
 // 차종 뒤의 글자는 고를 때 먼저 선택되는 연료
 const MAKERS={
@@ -479,16 +509,23 @@ function guess(){const f=models($('c-maker').value).find(x=>x[0]===$('c-model').
 const formCar=()=>({maker:$('c-maker').value,model:$('c-model').value||$('c-own').value.trim(),fuel:$('c-fuel').value,color:$('c-color').value});
 function preview(){const c=formCar();$('c-pic').innerHTML=carSvg(c);const a=CAT.filter(x=>x[2].includes(c.fuel)).map(([k,name])=>({name,...withRule(c,k)})).filter(x=>x.km||x.months),t=x=>[x.km?n(x.km)+'km':'',x.months?x.months+'개월':''].filter(Boolean).join(' 또는 ')+(x.act==='점검'?' 점검':''),L=l=>a.filter(x=>x.rule.level===l).length;
   $('c-prev').innerHTML=`<b>자동으로 들어갈 주기</b><span class="s">내 차종 자료 ${L(2)}개, 같은 제조사 자료 ${L(1)}개, 여러 제조사 참고 값 ${L(0)}개</span><div class="s">${a.slice(0,6).map(x=>esc(x.name)+' '+t(x)).join('<br>')}<br>외 ${a.length-6}개</div>`}
-function openCar(id){const c=A.cars.find(x=>x.id===id);edit=c?id:null;$('f-car').reset();$('t5').textContent=c?'차 정보 수정':'내 차 등록';$('c-del').hidden=!c;$('c-del').textContent='이 차와 기록 모두 삭제';$('c-km-l').hidden=!!c;
+function clearPicks(){picked=undefined;$('picks').innerHTML='';$('picks-msg').textContent=''}
+$('b-picks').onclick=async()=>{const c={...formCar(),released:$('c-rel').value},m=$('picks-msg'),box=$('picks');box.innerHTML='';m.textContent='사진을 찾고 있어요…';let l;
+  try{l=await findPics(c)}catch{m.textContent='사진을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';return}
+  m.textContent=l.length?'고른 뒤 아래 “저장”을 눌러 주세요. 같은 차종의 참고 사진이라 색이나 연식이 다를 수 있어요.':'이 차종 사진을 찾지 못했어요. “내 차 사진”에 직접 찍은 사진을 넣어 주세요.';
+  const add=(v,html,label)=>{const b=document.createElement('button');b.type='button';b.innerHTML=html;b.setAttribute('aria-label',label);b.setAttribute('aria-pressed','false');b.onclick=()=>{picked=v;box.querySelectorAll('button').forEach(o=>o.setAttribute('aria-pressed',o===b));$('c-photo').value='';const pv=$('c-pic');if(v)loadImg(v.u,c.model+' 참고 사진').then(g=>{if(picked===v)pv.replaceChildren(g)}).catch(()=>{});else pv.innerHTML=carSvg(c)};box.append(b)};
+  l.forEach((x,i)=>add(x,`<img loading="lazy" alt="" src="${esc(x.u.replace('/960px-','/330px-'))}">`,c.model+' 사진 '+(i+1)));add(false,carSvg(c,'mini'),'사진 대신 그림')};
+function openCar(id){clearPicks();const c=A.cars.find(x=>x.id===id);edit=c?id:null;$('f-car').reset();$('t5').textContent=c?'차 정보 수정':'내 차 등록';$('c-del').hidden=!c;$('c-del').textContent='이 차와 기록 모두 삭제';$('c-km-l').hidden=!!c;
   if(c)$('c-maker').value=MAKERS[c.maker]?c.maker:'기타';fillModels();
   if(c){const has=models(c.maker).some(x=>x[0]===c.model);$('c-model').value=has?c.model:'';$('c-own').value=has?'':c.model;$('c-fuel').value=c.fuel;$('c-color').value=c.color||'white';$('c-plate').value=c.plate||'';$('c-rel').value=c.released||''}else guess();
   fillOwn();preview();open('d-car')}
-$('c-maker').onchange=()=>{fillModels();guess();preview()};$('c-model').onchange=()=>{fillOwn();guess();preview()};$('c-fuel').onchange=preview;$('c-own').oninput=preview;
+$('c-maker').onchange=()=>{clearPicks();fillModels();guess();preview()};$('c-model').onchange=()=>{clearPicks();fillOwn();guess();preview()};$('c-fuel').onchange=preview;$('c-own').oninput=preview;
 submit('f-car',async f=>{const msg=f.querySelector('.msg'),c=formCar(),plate=$('c-plate').value.replace(/\s/g,''),released=$('c-rel').value;
   if(!c.model){msg.textContent='차종을 입력해 주세요.';return}
   if(plate&&!/^([가-힣]{2})?\d{2,3}[가-힣]\d{4}$/.test(plate)&&sure!==plate){sure=plate;msg.textContent='차량번호가 “12가3456” 형식이 아니에요. 맞으면 저장을 한 번 더 눌러 주세요.';return}
   if(released>today()){msg.textContent='출고일이 오늘보다 뒤예요.';return}
   const pf=$('c-photo').files[0],putPhoto=async id=>{if(pf&&photo)try{c.photo=await photo.put(id,pf)}catch{toast('사진은 저장하지 못했어요. 나머지는 저장돼요.')}};
+  const was=A.cars.find(x=>x.id===edit);if(picked!==undefined){c.pic=picked;if(was?.photo)c.photo=''}else if(was?.pic!=null&&(was.model!==c.model||was.maker!==c.maker))c.pic=null;
   if(edit){await putPhoto(edit);if(await write(()=>col('cars',edit).update({...c,plate,released}),msg)){$('d-car').close();toast('차 정보를 저장했어요. 주기와 근거도 이 차에 맞췄어요.')}return}
   const id=newId('c'),k=num($('c-km').value);
   // 차는 마지막에 저장해서, 중간에 실패해도 반쪽짜리 차가 보이지 않게 함
